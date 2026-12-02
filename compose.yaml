@@ -1,0 +1,11 @@
+services:
+  fb-ical-proxy:
+    image: php:8.4-apache
+    container_name: fb-ical-proxy
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./index.php:/var/www/html/index.php:ro
+      - ./php-prod.ini:/usr/local/etc/php/conf.d/php-prod.ini:ro
