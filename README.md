@@ -4,12 +4,13 @@ A small PHP proxy that serves your Facebook events iCal feed so Apple Calendar
 (iOS/macOS) can subscribe to it. It fetches the feed with browser-like headers,
 caches it for 15 minutes, and falls back to the last good copy if Facebook fails.
 
-Runs on `php:8.4-apache` in Docker.
+Runs on `php:8.4-apache` in Docker. The production image is published to
+`ghcr.io/tomasklement/fb-ical-proxy`.
 
 ## Configuration
 
-Configuration lives in a `.env` file (not committed), which `compose.yaml`
-passes to the container as environment variables. Create it from the template:
+Configuration lives in a `.env` file (not committed), which the compose files
+pass to the container as environment variables. Create it from the template:
 
 ```sh
 cp .env.example .env
@@ -26,8 +27,6 @@ cp .env.example .env
 Generate a new token with:
 
 ```sh
-php -r 'echo bin2hex(random_bytes(16)), PHP_EOL;'
-# or, without PHP installed:
 openssl rand -hex 16
 ```
 
@@ -38,50 +37,77 @@ After changing `.env`, recreate the container so it picks up the new values
 docker compose up -d
 ```
 
-`index.php` is mounted into the container read-only, so edits to the code take
-effect on the next request — no rebuild or restart needed.
-
-## Start
+## Local development
 
 ```sh
-docker compose up -d
+docker compose up -d --build
 ```
 
-This runs the stock `php:8.4-apache` image (no build step) with production PHP
-settings from `php-prod.ini` and `index.php` mounted from this directory, so
-run it from the project directory. The proxy is then available at:
+This builds the `dev` stage of the `Dockerfile` and mounts `index.php` from
+this directory, so edits to the code take effect on the next request. The proxy
+is then available at:
 
 ```
 http://localhost:8080/?t=YOUR_ACCESS_TOKEN
 ```
 
-Change the host port in `compose.yaml` (`8080:80`) if you want a different one.
-
-## Stop / start / restart
+Common commands:
 
 ```sh
-docker compose stop
-docker compose start
-docker compose restart
+docker compose ps             # is it running?
+docker compose logs -f        # Apache access/error log, incl. "fbcal: fetch failed" messages
+docker compose exec app bash  # shell into the container
+docker compose down           # stop and remove the container
 ```
 
-## Remove the container
+To try the production image locally:
 
 ```sh
-docker compose down
+docker build -t fb-ical-proxy:prod .
+docker run --rm --env-file .env -p 8080:8080 fb-ical-proxy:prod
 ```
 
-## Update the PHP image
+## Deployment on a server
+
+Every push to `main` runs the GitHub workflow in
+`.github/workflows/docker.yml`, which builds the `prod` stage (for amd64 and
+arm64) and publishes it as `ghcr.io/tomasklement/fb-ical-proxy:latest`.
+
+The production image has the code baked in, uses the production `php.ini`,
+runs as the non-root user `www-data` and listens on port 8080.
+
+On the server you only need two files in one directory:
+
+- `compose.prod.yaml`
+- `.env` (see [Configuration](#configuration))
+
+Start it:
 
 ```sh
-docker compose pull && docker compose up -d
+docker compose -f compose.prod.yaml up -d
 ```
 
-## Status and logs
+The container listens on `127.0.0.1:8081` only. Put a reverse proxy in front
+of it to add HTTPS, e.g. with Caddy:
+
+```
+cal.your-domain.tld {
+    reverse_proxy 127.0.0.1:8081
+}
+```
+
+Update to the latest image:
 
 ```sh
-docker compose ps        # is it running?
-docker compose logs -f   # Apache access/error log, incl. "fbcal: fetch failed" messages
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+```
+
+Status and logs:
+
+```sh
+docker compose -f compose.prod.yaml ps
+docker compose -f compose.prod.yaml logs -f
 ```
 
 ## Test
@@ -97,6 +123,8 @@ curl -I "http://localhost:8080/?t=YOUR_ACCESS_TOKEN"
 curl -i "http://localhost:8080/"
 ```
 
+On the server use port 8081 (or the public HTTPS address).
+
 Response codes:
 
 - `200` – calendar served (fresh or cached)
@@ -104,22 +132,23 @@ Response codes:
 - `500` – `FB_URL` or `ACCESS_TOKEN` is not set
 - `502` – Facebook fetch failed and there is no cached copy yet
 
-## Shell into the container
+## Notes
 
-```sh
-docker compose exec fb-ical-proxy bash
-```
-
-The cache lives in the container's temp dir (`/tmp/fbcal-*.ics`). It is lost
-when the container is removed, which is fine — it's rebuilt on the next request.
+- **Access token and logs:** the token travels in the URL because Apple
+  Calendar can only subscribe to a plain URL. The container's access log
+  records the path without the query string, so the token is not written to
+  the logs. If your reverse proxy writes its own access log, the token will
+  appear there.
+- **Cache:** lives in the container's temp dir (`/tmp/fbcal-*.ics`). It is lost
+  when the container is recreated, which is fine — it's rebuilt on the next
+  request.
 
 ## Subscribing in Apple Calendar
 
-Expose the container over HTTPS (e.g. behind a reverse proxy such as Caddy,
-Traefik or nginx), then subscribe to:
+Subscribe to the public HTTPS address of the proxy:
 
 ```
-https://your-domain.tld/?t=YOUR_ACCESS_TOKEN
+https://cal.your-domain.tld/?t=YOUR_ACCESS_TOKEN
 ```
 
 - **macOS:** Calendar → File → New Calendar Subscription…

@@ -1,0 +1,17 @@
+# Production deployment: copy this file to the server together with
+#   ./.env   FB_URL and ACCESS_TOKEN (see .env.example)
+# and start it with: docker compose -f compose.prod.yaml up -d
+services:
+  app:
+    image: ghcr.io/tomasklement/fb-ical-proxy:latest
+
+    container_name: fb-ical-proxy
+
+    # Reachable only from the server itself; a reverse proxy (e.g. Caddy) adds HTTPS in front of it
+    ports:
+      - "127.0.0.1:8081:8080"
+
+    env_file: .env
+
+    # Starts again after a crash or a server reboot
+    restart: unless-stopped

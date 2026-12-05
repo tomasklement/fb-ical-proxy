@@ -1,11 +1,24 @@
 services:
-  fb-ical-proxy:
-    image: php:8.4-apache
+  app:
+    # Uses the dev stage of the Dockerfile in the current directory
+    build:
+      context: .
+      target: dev
+
+    # Name of the Docker image to be created
+    image: fb-ical-proxy
+
     container_name: fb-ical-proxy
+
+    # Maps the host's port 8080 to the container's Apache port 80
     ports:
       - "8080:80"
-    restart: unless-stopped
+
+    # FB_URL, ACCESS_TOKEN and the optional settings (see .env.example)
     env_file: .env
+
+    # Mounted from the host, so edits take effect on the next request
     volumes:
       - ./index.php:/var/www/html/index.php:ro
-      - ./php-prod.ini:/usr/local/etc/php/conf.d/php-prod.ini:ro
+
+    restart: no

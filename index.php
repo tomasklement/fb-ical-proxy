@@ -6,7 +6,7 @@
  * calendar client doesn't send) and serves it as text/calendar.
  * Caches the result and serves the last good copy if Facebook fails.
  *
- * Subscribe to:  https://your-domain.tld/fbcal.php?t=YOUR_ACCESS_TOKEN
+ * Subscribe to:  https://your-domain.tld/?t=YOUR_ACCESS_TOKEN
  *
  * PHP 8.x, requires the curl extension.
  */
@@ -18,7 +18,7 @@ declare(strict_types=1);
 // ---------------------------------------------------------------------------
 
 // Values come from environment variables, normally set in the .env file
-// (see .env.example), which compose.yaml passes to the container.
+// (see .env.example), which the compose files pass to the container.
 
 function env(string $name, ?string $default = null): ?string
 {

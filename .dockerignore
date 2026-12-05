@@ -1,0 +1,3 @@
+# Only index.php goes into the image: ignore everything else
+*
+!index.php
